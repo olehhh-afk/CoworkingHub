@@ -1,3 +1,5 @@
+using CoworkingHub.Application.Bookings.Events;
+using CoworkingHub.Application.Events;
 using CoworkingHub.Application.Interfaces;
 using CoworkingHub.Domain.Entities;
 using CoworkingHub.Domain.Interfaces;
@@ -11,11 +13,16 @@ public class BookingService
 {
     private readonly IBookingRepository _bookingRepository;
     private readonly IRoomCatalogGateway _roomCatalogGateway;
+    private readonly IEventBus _eventBus;
 
-    public BookingService(IBookingRepository bookingRepository, IRoomCatalogGateway roomCatalogGateway)
+    public BookingService(
+        IBookingRepository bookingRepository,
+        IRoomCatalogGateway roomCatalogGateway,
+        IEventBus eventBus)
     {
         _bookingRepository = bookingRepository;
         _roomCatalogGateway = roomCatalogGateway;
+        _eventBus = eventBus;
     }
 
     public async Task<Guid> CreateBookingAsync(CreateBookingCommand command, CancellationToken ct = default)
@@ -35,6 +42,11 @@ public class BookingService
         var booking = new Booking(command.RoomId, command.UserId, slot, roomInfo.HourlyRate);
         await _bookingRepository.AddAsync(booking, ct);
 
+        // Публікація події без знання, які компоненти її обробляють (слабка зв'язаність)
+        await _eventBus.PublishAsync(
+            new BookingCreated(booking.Id, booking.RoomId, booking.UserId, slot.Start, slot.End, booking.TotalPrice),
+            ct);
+
         return booking.Id;
     }
 
@@ -48,5 +60,9 @@ public class BookingService
 
         booking.Cancel();
         await _bookingRepository.UpdateAsync(booking, ct);
+
+        await _eventBus.PublishAsync(
+            new BookingCancelled(booking.Id, booking.RoomId, booking.UserId, DateTime.UtcNow),
+            ct);
     }
 }
