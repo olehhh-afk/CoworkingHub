@@ -9,40 +9,41 @@ namespace CoworkingHub.Application.Services;
 
 public sealed record CreateBookingCommand(Guid RoomId, Guid UserId, DateTime Start, DateTime End);
 
-public class BookingService
+public class BookingService : IBookingService
 {
-    private readonly IBookingRepository _bookingRepository;
-    private readonly IRoomCatalogGateway _roomCatalogGateway;
+    private readonly IBookingReadRepository _bookingReadRepository;
+    private readonly IBookingWriteRepository _bookingWriteRepository;
+    private readonly IBookingAvailabilityValidator _availabilityValidator;
+    private readonly IBookingPriceCalculator _priceCalculator;
     private readonly IEventBus _eventBus;
+    private readonly IClock _clock;
 
     public BookingService(
-        IBookingRepository bookingRepository,
-        IRoomCatalogGateway roomCatalogGateway,
-        IEventBus eventBus)
+        IBookingReadRepository bookingReadRepository,
+        IBookingWriteRepository bookingWriteRepository,
+        IBookingAvailabilityValidator availabilityValidator,
+        IBookingPriceCalculator priceCalculator,
+        IEventBus eventBus,
+        IClock clock)
     {
-        _bookingRepository = bookingRepository;
-        _roomCatalogGateway = roomCatalogGateway;
+        _bookingReadRepository = bookingReadRepository;
+        _bookingWriteRepository = bookingWriteRepository;
+        _availabilityValidator = availabilityValidator;
+        _priceCalculator = priceCalculator;
         _eventBus = eventBus;
+        _clock = clock;
     }
 
     public async Task<Guid> CreateBookingAsync(CreateBookingCommand command, CancellationToken ct = default)
     {
-        var roomInfo = await _roomCatalogGateway.GetRoomInfoAsync(command.RoomId, ct)
-            ?? throw new InvalidOperationException("Кімнату не знайдено.");
-
-        if (!roomInfo.IsAvailable)
-            throw new InvalidOperationException("Кімната недоступна для бронювання.");
-
         var slot = new TimeSlot(command.Start, command.End);
 
-        bool isOccupied = await _bookingRepository.HasOverlappingBookingAsync(command.RoomId, slot, ct);
-        if (isOccupied)
-            throw new InvalidOperationException("На обраний час кімната вже зайнята.");
+        var roomInfo = await _availabilityValidator.ValidateAndGetRoomAsync(command.RoomId, slot, ct);
+        var totalPrice = _priceCalculator.CalculatePrice(slot, roomInfo.HourlyRate);
 
-        var booking = new Booking(command.RoomId, command.UserId, slot, roomInfo.HourlyRate);
-        await _bookingRepository.AddAsync(booking, ct);
+        var booking = new Booking(command.RoomId, command.UserId, slot, totalPrice);
+        await _bookingWriteRepository.AddAsync(booking, ct);
 
-        // Публікація події без знання, які компоненти її обробляють (слабка зв'язаність)
         await _eventBus.PublishAsync(
             new BookingCreated(booking.Id, booking.RoomId, booking.UserId, slot.Start, slot.End, booking.TotalPrice),
             ct);
@@ -51,18 +52,19 @@ public class BookingService
     }
 
     public Task<IReadOnlyList<Booking>> GetAllBookingsAsync(CancellationToken ct = default) =>
-        _bookingRepository.GetAllAsync(ct);
+        _bookingReadRepository.GetAllAsync(ct);
 
     public async Task CancelBookingAsync(Guid bookingId, CancellationToken ct = default)
     {
-        var booking = await _bookingRepository.GetByIdAsync(bookingId, ct)
+        var booking = await _bookingReadRepository.GetByIdAsync(bookingId, ct)
             ?? throw new InvalidOperationException("Бронювання не знайдено.");
 
         booking.Cancel();
-        await _bookingRepository.UpdateAsync(booking, ct);
+        await _bookingWriteRepository.UpdateAsync(booking, ct);
 
+        // Замість статичного DateTime.UtcNow використовується абстракція IClock
         await _eventBus.PublishAsync(
-            new BookingCancelled(booking.Id, booking.RoomId, booking.UserId, DateTime.UtcNow),
+            new BookingCancelled(booking.Id, booking.RoomId, booking.UserId, _clock.UtcNow),
             ct);
     }
 }

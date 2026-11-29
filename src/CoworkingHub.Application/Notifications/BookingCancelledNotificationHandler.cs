@@ -14,7 +14,7 @@ public sealed class BookingCancelledNotificationHandler : IEventHandler<BookingC
     public Task HandleAsync(BookingCancelled evt, CancellationToken ct = default)
     {
         _logger.LogInformation(
-            "[Notification] Користувачу {UserId} надіслано сповіщення про скасування бронювання {BookingId}.",
+            "[Notification] Користувачу {UserId} надіслано повідомлення про скасування бронювання {BookingId}.",
             evt.UserId, evt.BookingId);
 
         return Task.CompletedTask;

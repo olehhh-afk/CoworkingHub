@@ -4,7 +4,6 @@ namespace CoworkingHub.Domain.Entities;
 
 public enum BookingStatus
 {
-    Pending,
     Confirmed,
     Cancelled
 }
@@ -18,19 +17,17 @@ public class Booking
     public decimal TotalPrice { get; private set; }
     public BookingStatus Status { get; private set; }
 
-    private Booking() { }
-
-    public Booking(Guid roomId, Guid userId, TimeSlot slot, decimal hourlyRate)
+    public Booking(Guid roomId, Guid userId, TimeSlot slot, decimal totalPrice)
     {
-        if (roomId == Guid.Empty) throw new ArgumentException("Некоректний ID кімнати.");
-        if (userId == Guid.Empty) throw new ArgumentException("Некоректний ID користувача.");
-        if (hourlyRate <= 0) throw new ArgumentException("Тариф має бути більшим за нуль.");
+        if (roomId == Guid.Empty) throw new ArgumentException("Некоректний ідентифікатор кімнати.");
+        if (userId == Guid.Empty) throw new ArgumentException("Некоректний ідентифікатор користувача.");
+        if (totalPrice < 0) throw new ArgumentException("Вартість не може бути від'ємною.");
 
         Id = Guid.NewGuid();
         RoomId = roomId;
         UserId = userId;
         Slot = slot;
-        TotalPrice = Math.Round((decimal)slot.DurationInHours * hourlyRate, 2);
+        TotalPrice = totalPrice;
         Status = BookingStatus.Confirmed;
     }
 
@@ -38,9 +35,6 @@ public class Booking
     {
         if (Status == BookingStatus.Cancelled)
             throw new InvalidOperationException("Бронювання вже скасовано.");
-
-        if (Slot.Start <= DateTime.UtcNow.AddHours(1))
-            throw new InvalidOperationException("Скасування можливе не пізніше ніж за 1 годину до початку.");
 
         Status = BookingStatus.Cancelled;
     }

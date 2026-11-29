@@ -9,7 +9,6 @@ public sealed record TimeSlot
     {
         if (start >= end)
             throw new ArgumentException("Час початку має бути раніше за час завершення.");
-
         if (start < DateTime.UtcNow)
             throw new ArgumentException("Неможливо створити бронювання в минулому.");
 
@@ -17,7 +16,7 @@ public sealed record TimeSlot
         End = end;
     }
 
-    public double DurationInHours => (End - Start).TotalHours;
+    public double DurationHours => (End - Start).TotalHours;
 
     public bool OverlapsWith(TimeSlot other) =>
         Start < other.End && End > other.Start;

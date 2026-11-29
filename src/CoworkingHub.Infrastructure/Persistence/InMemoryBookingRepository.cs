@@ -1,13 +1,18 @@
-using CoworkingHub.Application.Interfaces;
 using CoworkingHub.Domain.Entities;
 using CoworkingHub.Domain.Interfaces;
 using CoworkingHub.Domain.ValueObjects;
 
 namespace CoworkingHub.Infrastructure.Persistence;
 
-public class InMemoryBookingRepository : IBookingRepository
+public class InMemoryBookingRepository : IBookingReadRepository, IBookingWriteRepository
 {
-    private static readonly List<Booking> _bookings = new();
+    private readonly List<Booking> _bookings = new();
+
+    public Task AddAsync(Booking booking, CancellationToken ct = default)
+    {
+        _bookings.Add(booking);
+        return Task.CompletedTask;
+    }
 
     public Task<Booking?> GetByIdAsync(Guid id, CancellationToken ct = default) =>
         Task.FromResult(_bookings.FirstOrDefault(b => b.Id == id));
@@ -19,26 +24,12 @@ public class InMemoryBookingRepository : IBookingRepository
     {
         bool overlaps = _bookings.Any(b =>
             b.RoomId == roomId &&
-            b.Status != BookingStatus.Cancelled &&
+            b.Status == BookingStatus.Confirmed &&
             b.Slot.OverlapsWith(slot));
 
         return Task.FromResult(overlaps);
     }
 
-    public Task AddAsync(Booking booking, CancellationToken ct = default)
-    {
-        _bookings.Add(booking);
-        return Task.CompletedTask;
-    }
-
     public Task UpdateAsync(Booking booking, CancellationToken ct = default) =>
         Task.CompletedTask;
-}
-
-public class StubRoomCatalogGateway : IRoomCatalogGateway
-{
-    public Task<RoomInfoDto?> GetRoomInfoAsync(Guid roomId, CancellationToken ct = default)
-    {
-        return Task.FromResult<RoomInfoDto?>(new RoomInfoDto(roomId, HourlyRate: 350m, IsAvailable: true));
-    }
 }
