@@ -1,3 +1,4 @@
+using CoworkingHub.Application.Interfaces;
 using CoworkingHub.Application.Services;
 using Microsoft.AspNetCore.Mvc;
 
@@ -7,9 +8,10 @@ namespace CoworkingHub.WebApi.Controllers;
 [Route("api/[controller]")]
 public class BookingsController : ControllerBase
 {
-    private readonly BookingService _bookingService;
+    private readonly IBookingService _bookingService;
 
-    public BookingsController(BookingService bookingService) => _bookingService = bookingService;
+    // Ін'єкція абстракції IBookingService замість конкретного класу BookingService
+    public BookingsController(IBookingService bookingService) => _bookingService = bookingService;
 
     [HttpGet]
     public async Task<IActionResult> GetAll(CancellationToken ct)
